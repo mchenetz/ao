@@ -1,0 +1,417 @@
+openapi: 3.0.3
+info:
+  title: Agent Orchestrator API
+  version: 0.7.0
+servers:
+  - url: http://localhost:8000
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        '200': { description: OK }
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        '200': { description: Metrics output }
+  /openapi.yaml:
+    get:
+      summary: OpenAPI specification
+      responses:
+        '200': { description: YAML spec }
+  /agents:
+    get:
+      summary: List agents
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      responses: { '200': { description: Agent list } }
+    post:
+      summary: Create agent
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/IdempotencyHeader' }
+      responses: { '200': { description: Created } }
+  /agents/{name}/rollout:
+    post:
+      summary: Update agent rollout strategy
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum: [none, canary, bluegreen]
+                canaryRef: { type: string }
+                canaryWeight:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                activeRef: { type: string }
+      responses:
+        '200': { description: Rollout updated }
+  /tools:
+    get:
+      summary: List tools
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      responses: { '200': { description: Tool list } }
+    post:
+      summary: Create tool
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/IdempotencyHeader' }
+      responses: { '200': { description: Created } }
+  /guardrail-policies:
+    get:
+      summary: List guardrail policies
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      responses: { '200': { description: Policy list } }
+    post:
+      summary: Create guardrail policy
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/IdempotencyHeader' }
+      responses: { '200': { description: Created } }
+  /memory-policies:
+    get:
+      summary: List memory policies
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      responses: { '200': { description: Memory policy list } }
+    post:
+      summary: Create memory policy
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/IdempotencyHeader' }
+      responses: { '200': { description: Created } }
+  /policy-audits:
+    get:
+      summary: List policy audits
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - in: query
+          name: run
+          required: false
+          schema: { type: string }
+      responses: { '200': { description: Policy audit records } }
+  /agent-runs:
+    get:
+      summary: List runs
+      parameters: [{ $ref: '#/components/parameters/TenantHeader' }]
+      responses:
+        '200':
+          description: Run list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RunSummary' }
+    post:
+      summary: Create run
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/IdempotencyHeader' }
+      responses: { '200': { description: Created } }
+  /agent-runs/{name}:
+    get:
+      summary: Get run
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+      responses:
+        '200':
+          description: Run detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RunDetail' }
+        '404': { description: Not found }
+  /agent-runs/{name}/approvals:
+    post:
+      summary: Approve or reject blocked task
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/IdempotencyHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [approved, rejected]
+                actor:
+                  type: string
+                expectedRunVersion:
+                  type: integer
+                  minimum: 1
+                expectedTaskVersion:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200': { description: Decision recorded }
+        '409': { description: Version conflict or no waiting approval task }
+  /agent-runs/{name}/replay:
+    post:
+      summary: Replay failed/cancelled run
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/IdempotencyHeader' }
+      responses: { '200': { description: Replay created } }
+  /agent-runs/{name}/cancel:
+    post:
+      summary: Cancel run
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - in: query
+          name: expectedVersion
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200': { description: Cancelled }
+        '409': { description: Version conflict or invalid transition }
+  /agent-runs/{name}/retry-task:
+    post:
+      summary: Retry a failed or blocked task
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [taskKey]
+              properties:
+                taskKey:
+                  type: string
+                expectedRunVersion:
+                  type: integer
+                  minimum: 1
+                expectedTaskVersion:
+                  type: integer
+                  minimum: 1
+      responses:
+        '200': { description: Task scheduled for retry }
+        '409': { description: Version conflict or invalid retry transition }
+  /agent-runs/{name}/events:
+    get:
+      summary: Timeline events for run
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/LimitQuery' }
+        - { $ref: '#/components/parameters/EventCursorQuery' }
+        - { $ref: '#/components/parameters/SinceQuery' }
+        - { $ref: '#/components/parameters/PageTokenQuery' }
+      responses:
+        '200':
+          description: Event list
+          headers:
+            X-Next-Page-Token:
+              description: Opaque token for the next events page.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RunEvent' }
+  /queue/dlq:
+    get:
+      summary: List queue DLQ messages
+      parameters:
+        - { $ref: '#/components/parameters/TenantHeader' }
+        - { $ref: '#/components/parameters/LimitQuery' }
+        - { $ref: '#/components/parameters/QueueCursorQuery' }
+        - { $ref: '#/components/parameters/SinceQuery' }
+        - { $ref: '#/components/parameters/PageTokenQuery' }
+      responses:
+        '200':
+          description: DLQ messages
+          headers:
+            X-Next-Page-Token:
+              description: Opaque token for the next DLQ page.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DLQMessage' }
+  /queue/dlq/{id}/replay:
+    post:
+      summary: Replay a DLQ message
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+      responses:
+        '200': { description: Replayed }
+        '502': { description: Replay failed }
+  /queue/dlq/{id}/discard:
+    post:
+      summary: Discard a DLQ message
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - { $ref: '#/components/parameters/TenantHeader' }
+      responses:
+        '200': { description: Discarded }
+        '502': { description: Discard failed }
+  /federation/tenants/{tenant}/owner:
+    get:
+      summary: Resolve tenant owner shard
+      parameters:
+        - in: path
+          name: tenant
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Owner shard details
+components:
+  parameters:
+    TenantHeader:
+      in: header
+      name: X-Tenant-ID
+      required: false
+      schema: { type: string }
+    IdempotencyHeader:
+      in: header
+      name: X-Idempotency-Key
+      required: false
+      schema: { type: string }
+    LimitQuery:
+      in: query
+      name: limit
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+    EventCursorQuery:
+      in: query
+      name: cursor
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+    QueueCursorQuery:
+      in: query
+      name: cursor
+      required: false
+      schema: { type: string }
+    SinceQuery:
+      in: query
+      name: since
+      required: false
+      schema:
+        type: string
+        format: date-time
+    PageTokenQuery:
+      in: query
+      name: pageToken
+      required: false
+      schema: { type: string }
+  schemas:
+    RunSummary:
+      type: object
+      properties:
+        tenantId: { type: string }
+        name: { type: string }
+        agentRef: { type: string }
+        version: { type: integer }
+        phase: { type: string }
+        currentTask: { type: string }
+        costUsd: { type: number }
+        failureReason: { type: string }
+        cancelRequestedAt: { type: string, format: date-time, nullable: true }
+        cancelEffectiveAt: { type: string, format: date-time, nullable: true }
+    TaskSummary:
+      type: object
+      properties:
+        key: { type: string }
+        status: { type: string }
+        version: { type: integer }
+        attempts: { type: integer }
+        requiresApproval: { type: boolean }
+        blockedAction: { type: string }
+        output: { type: string }
+    RunDetail:
+      allOf:
+        - { $ref: '#/components/schemas/RunSummary' }
+        - type: object
+          properties:
+            goal: { type: string }
+            tasks:
+              type: array
+              items: { $ref: '#/components/schemas/TaskSummary' }
+    RunEvent:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        taskId: { type: integer }
+        payload:
+          type: object
+          additionalProperties: true
+        createdAt: { type: string, format: date-time }
+    DLQMessage:
+      type: object
+      properties:
+        id: { type: string }
+        payload:
+          type: object
+          additionalProperties: true
+        retries: { type: integer }
+        lastError: { type: string }
+        firstSeen: { type: string, format: date-time }
+        lastSeen: { type: string, format: date-time }
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - ApiKeyAuth: []
+  - BearerAuth: []

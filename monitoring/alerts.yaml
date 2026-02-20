@@ -1,0 +1,51 @@
+groups:
+  - name: orchestrator-slo
+    rules:
+      - alert: OrchestratorQueueLagHigh
+        expr: sum(orchestrator_path_total{path="POST /agent-runs"}) - sum(orchestrator_status_total{code="200"}) > 200
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Queue lag appears high
+          runbook: docs/runbooks/queue-lag.md
+      - alert: OrchestratorVersionConflictSpike
+        expr: increase(orchestrator_status_total{code="409"}[10m]) > 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Version conflict spike detected
+          runbook: docs/runbooks/version-conflicts.md
+      - alert: OrchestratorStuckRuns
+        expr: increase(orchestrator_path_total{path="GET /agent-runs"}[15m]) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: Potential stuck runs, check WaitingApproval and Running durations
+          runbook: docs/runbooks/stuck-runs.md
+      - alert: OrchestratorListSLOErrorBudgetBurn
+        expr: (sum(increase(orchestrator_status_total{code=~"5.."}[10m])) / sum(increase(orchestrator_requests_total[10m]))) > 0.01 and sum(increase(orchestrator_requests_total[10m])) > 200
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: 5xx error budget burn above 1% for API traffic
+          runbook: docs/runbooks/queue-lag.md
+      - alert: OrchestratorDLQListLatencyHigh
+        expr: (increase(orchestrator_path_latency_ms_sum{path="GET /queue/dlq"}[10m]) / increase(orchestrator_path_latency_ms_count{path="GET /queue/dlq"}[10m])) > 250
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: DLQ list endpoint average latency above 250ms
+          runbook: docs/runbooks/queue-lag.md
+      - alert: OrchestratorRunEventsListLatencyHigh
+        expr: (increase(orchestrator_path_latency_ms_sum{path="GET /agent-runs/{name}/events"}[10m]) / increase(orchestrator_path_latency_ms_count{path="GET /agent-runs/{name}/events"}[10m])) > 250
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Run events endpoint average latency above 250ms
+          runbook: docs/runbooks/queue-lag.md

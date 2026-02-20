@@ -1,0 +1,14 @@
+[Unit]
+Description=Agent Orchestrator API Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ao
+ExecStart=/opt/ao/agent-orchestrator
+Restart=always
+RestartSec=2
+EnvironmentFile=/etc/ao/ao-server.env
+
+[Install]
+WantedBy=multi-user.target

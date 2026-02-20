@@ -1,0 +1,16 @@
+version: v1
+plugins:
+  - name: email-send
+    type: http
+    endpoint: http://localhost:9100/plugins/email-send
+    method: POST
+    timeoutMs: 10000
+    headers:
+      X-Plugin-Source: ao-plugin-runtime
+
+  - name: summarize
+    type: command
+    command: /usr/local/bin/summarize-plugin
+    args: ["--format", "text"]
+    timeoutMs: 5000
+

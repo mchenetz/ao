@@ -1,0 +1,59 @@
+version: "3.9"
+services:
+  postgres:
+    image: postgres:16
+    container_name: agent-orchestrator-db
+    environment:
+      POSTGRES_DB: orchestrator
+      POSTGRES_USER: orchestrator
+      POSTGRES_PASSWORD: orchestrator
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orchestrator -d orchestrator"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build: .
+    container_name: agent-orchestrator-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://orchestrator:orchestrator@postgres:5432/orchestrator?sslmode=disable
+    command: ["/agent-orchestrator-migrate"]
+
+  redis:
+    image: redis:7
+    container_name: agent-orchestrator-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: agent-orchestrator-v1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      API_KEY: dev-secret
+      JWT_HS256_SECRET: dev-jwt-secret
+      DEFAULT_TENANT: acme
+      STORE_SNAPSHOT_PATH: postgres://orchestrator:orchestrator@postgres:5432/orchestrator?sslmode=disable
+      REDIS_ADDR: redis:6379
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

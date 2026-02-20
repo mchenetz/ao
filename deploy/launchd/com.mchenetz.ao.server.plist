@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.mchenetz.ao.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/agent-orchestrator</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>API_KEY</key>
+    <string>change-me</string>
+    <key>DEFAULT_TENANT</key>
+    <string>acme</string>
+    <key>STORE_SNAPSHOT_PATH</key>
+    <string>/usr/local/var/ao/store.json</string>
+  </dict>
+  <key>KeepAlive</key>
+  <true/>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/ao-server.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/ao-server.err.log</string>
+</dict>
+</plist>
+

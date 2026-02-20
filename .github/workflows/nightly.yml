@@ -1,0 +1,52 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+jobs:
+  reliability-and-slo:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: orchestrator
+          POSTGRES_USER: orchestrator
+          POSTGRES_PASSWORD: orchestrator
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U orchestrator -d orchestrator"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - run: go mod download
+      - run: go run ./cmd/migrate
+        env:
+          DATABASE_URL: postgres://orchestrator:orchestrator@localhost:5432/orchestrator?sslmode=disable
+      - name: Postgres+Redis E2E and lock contention
+        run: go test ./internal/orchestrator -run 'TestPostgresRedisFlow|TestLeaderLockContentionPostgres|TestShardedMultiServerPostgresRedisFlow' -count=1
+        env:
+          POSTGRES_TEST_DSN: postgres://orchestrator:orchestrator@localhost:5432/orchestrator?sslmode=disable
+          REDIS_TEST_ADDR: localhost:6379
+      - name: List endpoint SLO/load gate
+        run: go test ./internal/orchestrator -run TestListEndpointsLoadSLO -count=1
+      - name: Queue benchmark smoke
+        run: go test ./internal/orchestrator -run TestQueueContextCancellation -bench BenchmarkInMemoryQueue -benchtime=1000x
+
